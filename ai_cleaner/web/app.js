@@ -411,6 +411,7 @@
     document.getElementById("cleanerListCount").textContent = `当前筛选显示 ${list.length} 项`;
     if (!list.length) {
       body.innerHTML = '<tr><td colspan="7" class="empty-cell">当前分类或筛选条件下没有匹配项。</td></tr>';
+      syncSelectAllCheckbox(list);
       return;
     }
     body.innerHTML = list.map((it) => {
@@ -447,6 +448,65 @@
         </tr>
       `;
     }).join("");
+    syncSelectAllCheckbox(list);
+  }
+
+  function syncSelectAllCheckbox(list = null) {
+    const master = document.getElementById("chkSelectAllVisible");
+    const btnAll = document.getElementById("btnSelectAllVisible");
+    const curList = list || getFilteredItems();
+    const selectable = curList.filter((it) => it.risk !== "protected");
+    if (!selectable.length) {
+      master.checked = false;
+      master.indeterminate = false;
+      master.disabled = true;
+      btnAll.disabled = true;
+      btnAll.textContent = "全选当前列表";
+      return;
+    }
+    master.disabled = false;
+    btnAll.disabled = false;
+    const selectedCount = selectable.filter((it) => state.selectedPaths.has(it.path)).length;
+    if (selectedCount === 0) {
+      master.checked = false;
+      master.indeterminate = false;
+      btnAll.textContent = `全选当前列表 (${selectable.length})`;
+    } else if (selectedCount === selectable.length) {
+      master.checked = true;
+      master.indeterminate = false;
+      btnAll.textContent = "取消全选当前列表";
+    } else {
+      master.checked = false;
+      master.indeterminate = true;
+      btnAll.textContent = `全选当前列表 (${selectable.length})`;
+    }
+  }
+
+  function toggleSelectAllVisible(forceSelect = null) {
+    const selectable = getFilteredItems().filter((it) => it.risk !== "protected");
+    if (!selectable.length) return;
+    const allSelected = selectable.every((it) => state.selectedPaths.has(it.path));
+    const shouldSelect = forceSelect !== null ? forceSelect : !allSelected;
+
+    if (shouldSelect) {
+      const reviewItems = selectable.filter((it) => it.risk === "review" && !state.selectedPaths.has(it.path));
+      if (reviewItems.length > 0) {
+        const ok = confirm(
+          `当前列表包含 ${reviewItems.length} 项【谨慎审查】项目（如过程性文件、脚本或旧版本残留）。\n\n确定全选吗？（受保护项仍会自动跳过，执行清理前仍会有二次确认。）`
+        );
+        if (!ok) {
+          syncSelectAllCheckbox();
+          return;
+        }
+      }
+      for (const it of selectable) state.selectedPaths.add(it.path);
+      toast(`已全选当前列表中的 ${selectable.length} 项非保护项`, reviewItems.length ? "warn" : "ok");
+    } else {
+      for (const it of selectable) state.selectedPaths.delete(it.path);
+      toast("已取消勾选当前列表", "ok");
+    }
+    renderCleanerTable();
+    updateSelectionBar();
   }
 
   function updateSelectionBar() {
@@ -986,6 +1046,12 @@
       renderCleanerTable();
     });
 
+    document.getElementById("btnSelectAllVisible").addEventListener("click", () => {
+      toggleSelectAllVisible(null);
+    });
+    document.getElementById("chkSelectAllVisible").addEventListener("change", (ev) => {
+      toggleSelectAllVisible(ev.target.checked);
+    });
     document.getElementById("btnSelectRecommended").addEventListener("click", () => {
       state.selectedPaths.clear();
       for (const it of state.scan?.items || []) {
@@ -1006,6 +1072,7 @@
       if (chk.checked) state.selectedPaths.add(chk.dataset.path);
       else state.selectedPaths.delete(chk.dataset.path);
       chk.closest("tr")?.classList.toggle("selected", chk.checked);
+      syncSelectAllCheckbox();
       updateSelectionBar();
     });
     document.getElementById("btnOpenCleanConfirm").addEventListener("click", () => {

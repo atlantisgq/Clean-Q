@@ -279,7 +279,8 @@
           </div>
           <div class="bulk-bar">
             <div class="bulk-left">
-              <button class="btn btn-outline btn-sm" id="btnSelectRecommended">一键勾选安全推荐项</button>
+              <button class="btn btn-outline btn-sm" id="btnSelectAllVisible">全选当前列表</button>
+              <button class="btn btn-outline btn-sm" id="btnSelectRecommended">仅勾选安全推荐项</button>
               <button class="btn btn-outline btn-sm" id="btnClearSelection">清空勾选</button>
             </div>
             <div class="bulk-right" id="cleanerListCount">显示 0 项</div>
@@ -291,7 +292,7 @@
             <table class="clean-table">
               <thead>
                 <tr>
-                  <th style="width:40px;"></th>
+                  <th style="width:40px;"><input type="checkbox" id="chkSelectAllVisible" title="全选 / 取消全选当前列表中的非保护项" aria-label="全选当前列表" /></th>
                   <th>项目详情与路径</th>
                   <th style="width:128px;">所属 / 分类</th>
                   <th style="width:104px;text-align:right;">大小</th>
