@@ -1,0 +1,2 @@
+# Optional dependency for active process detection (app still works without it)
+psutil>=5.9

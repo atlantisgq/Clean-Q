@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="__CLEANER_CSRF_TOKEN__" />
+  <title>Clean-Q</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧分组导航 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <div class="brand-info">
+          <div class="brand-name">Clean-Q</div>
+          <div class="brand-sub">离线 · 实时进度 · 护对话</div>
+        </div>
+      </div>
+
+      <nav class="nav-groups" id="mainNav">
+        <div class="nav-group">
+          <div class="nav-group-label">清理流程</div>
+          <button class="nav-item active" data-view="dashboard">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>工作台</span>
+          </button>
+          <button class="nav-item" data-view="cleaner">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>清理审查</span>
+            <span class="nav-badge green" id="navSafeBadge">0</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">文件检视</div>
+          <button class="nav-item" data-view="explorer">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>目录浏览器</span>
+          </button>
+          <button class="nav-item" data-view="dates">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            <span>日期文件</span>
+            <span class="nav-badge" id="navDateBadge">—</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">安全与记录</div>
+          <button class="nav-item" data-view="quarantine">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+            <span>隔离区与日志</span>
+          </button>
+          <button class="nav-item" data-view="settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>规则与设置</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="shield-box">
+          <span class="pulse-dot"></span>
+          <div class="shield-text">
+            <strong>红线保护已开启</strong>
+            <span>对话与 outputs 禁删</span>
+          </div>
+        </div>
+        <div class="sidebar-foot-btns">
+          <button class="btn-subtle" id="btnToggleTheme" title="切换深浅主题">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span>主题</span>
+          </button>
+          <button class="btn-subtle danger" id="btnShutdown" title="退出程序并关闭后台服务">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>退出</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右侧主工作区 -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="pageTitle">工作台</h1>
+          <p class="page-sub" id="pageSub">覆盖 ChatGPT 桌面端、Antigravity 与 DeepSeek Harness 的保守清理与文件检视</p>
+        </div>
+        <div class="topbar-right">
+          <span class="meta-chip" id="scanTimeLabel">尚未扫描</span>
+          <button class="btn btn-outline btn-sm" id="btnExportMd">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>导出报告</span>
+          </button>
+          <button class="btn btn-primary" id="btnRescan">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span id="scanBtnText">开始扫描</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 全局实时任务进度 Dock -->
+      <div class="job-dock hidden" id="jobDock">
+        <div class="job-dock-top">
+          <div class="job-dock-title-wrap">
+            <span class="job-state-dot running" id="jobStateDot"></span>
+            <strong id="jobTitle">正在扫描…</strong>
+            <span class="job-phase" id="jobPhase">准备中…</span>
+          </div>
+          <div class="job-dock-stats">
+            <span class="job-pct" id="jobPct">0%</span>
+            <span class="job-elapsed" id="jobElapsed">0.0s</span>
+            <button class="btn btn-outline btn-xs" id="btnCancelJob">安全停止</button>
+            <button class="btn-icon-sm hidden" id="btnDismissJob" aria-label="收起">×</button>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill striped" id="jobProgressFill" style="width:0%"></div>
+        </div>
+        <div class="job-steps" id="jobSteps"></div>
+        <div class="job-current" id="jobCurrent"></div>
+      </div>
+
+      <div id="toastHost" class="toast-host"></div>
+
+      <!-- 视图 1：工作台 -->
+      <section class="view active" id="view-dashboard">
+        <div class="hero-card">
+          <div class="hero-main">
+            <div class="hero-eyebrow">安全保守模式 · 零数据上传</div>
+            <h2 class="hero-title" id="heroHeadline">点击右侧按钮开始全盘只读扫描</h2>
+            <p class="hero-desc" id="heroDesc">程序将按阶段检查三款软件的缓存、更新包残留、空日期目录、过程脚本与隐藏临时项，同时对所有对话历史与最终交付文件加锁保护。</p>
+            <div class="flow-pills">
+              <span class="flow-pill active" id="flowStep1">1. 只读扫描</span>
+              <span class="flow-arrow">→</span>
+              <span class="flow-pill" id="flowStep2">2. 分级审查与预览</span>
+              <span class="flow-arrow">→</span>
+              <span class="flow-pill" id="flowStep3">3. 回收站 / 隔离区清理</span>
+            </div>
+          </div>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-lg" id="btnHeroScan">立即只读扫描</button>
+            <button class="btn btn-outline hidden" id="btnHeroGoSafe">去查看安全可清项</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card tone-green">
+            <div class="kpi-top">
+              <span class="kpi-label">安全可清</span>
+              <span class="pill green">可自动推荐</span>
+            </div>
+            <div class="kpi-value" id="kpiSafeSize">—</div>
+            <div class="kpi-sub" id="kpiSafeMeta">等待扫描完成</div>
+          </div>
+          <div class="kpi-card tone-amber">
+            <div class="kpi-top">
+              <span class="kpi-label">谨慎审查</span>
+              <span class="pill amber">默认不勾选</span>
+            </div>
+            <div class="kpi-value" id="kpiReviewSize">—</div>
+            <div class="kpi-sub" id="kpiReviewMeta">过程文件 / 脚本 / 旧版本残留</div>
+          </div>
+          <div class="kpi-card tone-blue">
+            <div class="kpi-top">
+              <span class="kpi-label">日期项与脚本</span>
+              <span class="pill blue">便于核查</span>
+            </div>
+            <div class="kpi-value" id="kpiDateCount">—</div>
+            <div class="kpi-sub" id="kpiDateMeta">含空日期目录与临时脚本</div>
+          </div>
+          <div class="kpi-card tone-red">
+            <div class="kpi-top">
+              <span class="kpi-label">保护提示</span>
+              <span class="pill red">只读锁定</span>
+            </div>
+            <div class="kpi-value" id="kpiProtCount">—</div>
+            <div class="kpi-sub" id="kpiProtMeta">对话日志与交付物绝对安全</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>三款软件状态概览</h3>
+              <p class="card-sub">每张卡片展示了该软件的安全可清与需审查空间比例，可直达审查列表或浏览目录</p>
+            </div>
+            <span class="meta-chip subtle" id="relatedSummaryChip">关联工具：待扫描</span>
+          </div>
+          <div class="software-grid" id="appCards"></div>
+          <div class="dist-section">
+            <div class="dist-head">
+              <span>可评估空间总体分布（已排除父子嵌套重复累计）</span>
+              <span id="distTotalText"></span>
+            </div>
+            <div class="dist-bar" id="distBar"></div>
+            <div class="dist-legend" id="distLegend"></div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h3>C / D 盘空间概况</h3>
+            </div>
+            <div id="diskList" class="disk-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>清理策略速览</h3>
+            </div>
+            <div class="mini-rules">
+              <div class="mini-rule"><span class="badge safe">安全</span> 自动重建缓存、空日期目录、已完成更新包缓存、超期日志与写入中断临时备份。</div>
+              <div class="mini-rule"><span class="badge review">审查</span> <code>scratch</code>、<code>work</code>、过程脚本、<code>.new-*</code> 旧版本安装目录一律<strong>默认不勾选</strong>，先核查再操作。</div>
+              <div class="mini-rule"><span class="badge protected">保护</span> 对话记录、数据库、<code>outputs</code> 交付目录、根目录文档及登录凭据在引擎层硬禁止删除。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 2：清理审查（三段式 Tabs） -->
+      <section class="view" id="view-cleaner">
+        <div class="card cleaner-head-card">
+          <div class="seg-tabs" id="riskTabs">
+            <button class="seg-tab active" data-risk="safe">
+              <span class="dot dot-green"></span>
+              <span class="seg-label">安全可清</span>
+              <span class="seg-meta" id="tabSafeMeta">0 · 0 B</span>
+            </button>
+            <button class="seg-tab" data-risk="review">
+              <span class="dot dot-amber"></span>
+              <span class="seg-label">谨慎审查</span>
+              <span class="seg-meta" id="tabReviewMeta">0 · 0 B</span>
+            </button>
+            <button class="seg-tab" data-risk="protected">
+              <span class="dot dot-red"></span>
+              <span class="seg-label">保护提示</span>
+              <span class="seg-meta" id="tabProtMeta">0</span>
+            </button>
+            <button class="seg-tab" data-risk="all">
+              <span class="seg-label">全部项目</span>
+              <span class="seg-meta" id="tabAllMeta">0</span>
+            </button>
+          </div>
+          <div class="tab-notice" id="tabNoticeBar"></div>
+          <div class="filter-bar">
+            <div class="app-pills" id="filterAppChips">
+              <button class="pill-btn active" data-app="all">全部软件</button>
+              <button class="pill-btn" data-app="codex">ChatGPT / Codex</button>
+              <button class="pill-btn" data-app="antigravity">Antigravity</button>
+              <button class="pill-btn" data-app="dsh">DeepSeek Harness</button>
+              <button class="pill-btn" data-app="related">关联工具</button>
+            </div>
+            <div class="filter-controls">
+              <select id="filterTagSelect" class="select">
+                <option value="all">全部类型</option>
+                <option value="cache">网页 / GPU / 大型缓存</option>
+                <option value="updater">安装包 / 更新残留</option>
+                <option value="process">过程性文件</option>
+                <option value="script">过程脚本</option>
+                <option value="date">日期命名</option>
+                <option value="hidden">隐藏文件 / 目录</option>
+                <option value="empty">空目录</option>
+              </select>
+              <select id="cleanerSort" class="select">
+                <option value="size_desc">按体积从大到小</option>
+                <option value="risk_size">按等级与体积</option>
+                <option value="mtime_asc">按最久未修改</option>
+                <option value="mtime_desc">按最近修改</option>
+              </select>
+              <input type="text" id="cleanerSearch" class="input" placeholder="搜索名称 / 会话 / 路径…" />
+            </div>
+          </div>
+          <div class="bulk-bar">
+            <div class="bulk-left">
+              <button class="btn btn-outline btn-sm" id="btnSelectRecommended">一键勾选安全推荐项</button>
+              <button class="btn btn-outline btn-sm" id="btnClearSelection">清空勾选</button>
+            </div>
+            <div class="bulk-right" id="cleanerListCount">显示 0 项</div>
+          </div>
+        </div>
+
+        <div class="card list-card">
+          <div class="table-wrap">
+            <table class="clean-table">
+              <thead>
+                <tr>
+                  <th style="width:40px;"></th>
+                  <th>项目详情与路径</th>
+                  <th style="width:128px;">所属 / 分类</th>
+                  <th style="width:104px;text-align:right;">大小</th>
+                  <th style="width:74px;text-align:right;">文件数</th>
+                  <th style="width:126px;">最后修改</th>
+                  <th style="width:146px;text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="cleanerTableBody">
+                <tr><td colspan="7" class="empty-cell">请先在右上角点击「开始扫描」。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="selection-dock" id="selectionBar">
+          <div class="sel-info">
+            <span>已选 <strong id="selCount">0</strong> 项</span>
+            <span class="sel-sep">·</span>
+            <span>预计释放 <strong id="selSize" class="sel-size">0 B</strong></span>
+            <span class="sel-warn hidden" id="selReviewWarn">含谨慎审查项，执行前请逐项确认</span>
+          </div>
+          <div class="sel-actions">
+            <select id="quickDeleteMode" class="select select-sm">
+              <option value="recycle">移至 Windows 回收站</option>
+              <option value="quarantine">移至同盘安全隔离区</option>
+            </select>
+            <button class="btn btn-primary" id="btnOpenCleanConfirm" disabled>校验并清理…</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 3：目录浏览器 -->
+      <section class="view" id="view-explorer">
+        <div class="explorer-shell">
+          <aside class="card roots-sidebar">
+            <div class="roots-head">软件与盘符入口</div>
+            <div id="rootsTree" class="roots-tree"></div>
+          </aside>
+          <div class="card explorer-main">
+            <div class="explorer-top">
+              <button class="btn btn-outline btn-sm" id="btnExplorerUp" title="返回上一级">上一级</button>
+              <div class="breadcrumb-bar" id="breadcrumbBar"></div>
+              <button class="btn btn-outline btn-sm" id="btnTogglePathEdit" title="手动输入路径">输入路径</button>
+              <button class="btn btn-outline btn-sm" id="btnExplorerReveal">资源管理器打开</button>
+            </div>
+            <div class="path-editor hidden" id="pathEditorRow">
+              <input type="text" id="explorerPathInput" class="input path-input" placeholder="输入 C:\ 或 D:\ 路径后回车…" />
+              <button class="btn btn-primary btn-sm" id="btnExplorerGo">前往</button>
+              <button class="btn btn-outline btn-sm" id="btnCancelPathEdit">取消</button>
+            </div>
+            <div class="explorer-filters">
+              <div class="app-pills" id="explorerFilterChips">
+                <button class="pill-btn active" data-efilter="all">全部</button>
+                <button class="pill-btn" data-efilter="date">日期命名</button>
+                <button class="pill-btn" data-efilter="script">脚本</button>
+                <button class="pill-btn" data-efilter="hidden">隐藏</button>
+                <button class="pill-btn" data-efilter="empty">空目录</button>
+              </div>
+              <div class="explorer-opts">
+                <label class="toggle"><input type="checkbox" id="chkShowHidden" checked /> 含隐藏项</label>
+                <input type="text" id="explorerSearch" class="input input-sm" placeholder="筛选当前目录…" />
+              </div>
+            </div>
+            <div class="explorer-meta" id="explorerStatus">请从左侧选择一个目录。</div>
+            <div class="table-wrap explorer-wrap">
+              <table class="clean-table">
+                <thead>
+                  <tr>
+                    <th>名称 / 标签</th>
+                    <th style="width:90px;">分级</th>
+                    <th style="width:102px;text-align:right;">大小</th>
+                    <th style="width:70px;text-align:right;">文件数</th>
+                    <th style="width:126px;">修改时间</th>
+                    <th style="width:162px;text-align:right;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="explorerTableBody">
+                  <tr><td colspan="6" class="empty-cell">等待选择目录…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 4：日期文件聚合 -->
+      <section class="view" id="view-dates">
+        <div class="kpi-grid compact-kpis">
+          <div class="kpi-card">
+            <div class="kpi-label">日期命名总数</div>
+            <div class="kpi-value" id="dateKpiTotal">—</div>
+          </div>
+          <div class="kpi-card tone-green">
+            <div class="kpi-label">空日期目录</div>
+            <div class="kpi-value" id="dateKpiEmpty">—</div>
+          </div>
+          <div class="kpi-card tone-green">
+            <div class="kpi-label">安全可清</div>
+            <div class="kpi-value" id="dateKpiSafe">—</div>
+          </div>
+          <div class="kpi-card tone-red">
+            <div class="kpi-label">保护锁定</div>
+            <div class="kpi-value" id="dateKpiProt">—</div>
+          </div>
+        </div>
+
+        <div class="card cleaner-head-card">
+          <div class="filter-bar">
+            <div class="app-pills" id="dateRiskChips">
+              <button class="pill-btn active" data-drisk="all">全部</button>
+              <button class="pill-btn" data-drisk="safe">安全（空目录 / 旧日志）</button>
+              <button class="pill-btn" data-drisk="review">谨慎审查</button>
+              <button class="pill-btn" data-drisk="protected">保护（如对话记录）</button>
+            </div>
+            <div class="filter-controls">
+              <input type="text" id="dateSearch" class="input" placeholder="搜索日期 / 路径 / 会话…" />
+              <button class="btn btn-outline btn-sm" id="btnRefreshDates">重新索引（带进度）</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card list-card">
+          <div class="table-wrap">
+            <table class="clean-table">
+              <thead>
+                <tr>
+                  <th style="width:88px;">等级</th>
+                  <th>名称 / 路径</th>
+                  <th style="width:130px;">所属软件</th>
+                  <th style="width:100px;text-align:right;">大小</th>
+                  <th style="width:72px;text-align:right;">文件数</th>
+                  <th style="width:126px;">修改时间</th>
+                  <th style="width:170px;text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="dateTableBody">
+                <tr><td colspan="7" class="empty-cell">切换至此页面会自动启动带进度条的只读索引。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 5：隔离区与日志 -->
+      <section class="view" id="view-quarantine">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Clean-Q 安全隔离区（支持一键还原）</h3>
+              <p class="card-sub">C 盘隔离区位于 <code>_quarantine</code>，D 盘位于 <code>D:\_CleanQ_Quarantine</code></p>
+            </div>
+            <button class="btn btn-outline btn-sm" id="btnRefreshQuarantine">刷新记录</button>
+          </div>
+          <div id="quarantineList" class="stack-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>清理审计日志（含清理后复查结果）</h3>
+              <p class="card-sub">每次实际清理后都会逐项复查原路径是否已移走，并写入本地 JSON 日志</p>
+            </div>
+          </div>
+          <div id="logsList" class="stack-list"></div>
+        </div>
+      </section>
+
+      <!-- 视图 6：规则与设置 -->
+      <section class="view" id="view-settings">
+        <div class="card">
+          <div class="card-head">
+            <h3>偏好设置</h3>
+          </div>
+          <div class="settings-grid">
+            <div class="form-row">
+              <label for="cfgRetentionDays">保守保留天数</label>
+              <select id="cfgRetentionDays" class="select">
+                <option value="0">0 天（不按修改时间限制）</option>
+                <option value="3">3 天</option>
+                <option value="7">7 天（推荐默认值）</option>
+                <option value="14">14 天（更保守）</option>
+                <option value="30">30 天（最保守）</option>
+              </select>
+              <span class="field-hint">最近 N 天内修改过的日志与过程目录不会自动推荐清理。</span>
+            </div>
+            <div class="form-row">
+              <label for="cfgDeleteMode">默认清理方式</label>
+              <select id="cfgDeleteMode" class="select">
+                <option value="recycle">移至 Windows 回收站（推荐）</option>
+                <option value="quarantine">移至同盘安全隔离区（可一键还原）</option>
+              </select>
+              <span class="field-hint">无论选哪一种，均不执行静默永久删除。</span>
+            </div>
+          </div>
+          <div class="settings-checks">
+            <label class="toggle"><input type="checkbox" id="cfgFallback" checked /> 回收站失败或超限时，自动转为同盘安全隔离区</label>
+            <label class="toggle"><input type="checkbox" id="cfgOptionalRelated" checked /> 扫描关联辅助缓存（如 CC Switch 历史技能备份、DSH 壁纸缓存；默认均不勾选）</label>
+          </div>
+          <div class="form-row" style="margin-top:14px;">
+            <label for="cfgExtraRoot">自定义 C / D 盘只读浏览目录</label>
+            <div class="inline-add">
+              <input type="text" id="cfgExtraRoot" class="input" placeholder="例如 D:\MyProjects" />
+              <button class="btn btn-outline btn-sm" id="btnAddExtraRoot">添加目录</button>
+            </div>
+            <div id="extraRootsTags" class="tags-wrap"></div>
+          </div>
+          <div class="settings-save">
+            <button class="btn btn-primary" id="btnSaveConfig">保存设置并重新扫描</button>
+          </div>
+        </div>
+
+        <div class="redline-grid">
+          <div class="card redline-card accent-blue">
+            <h4>ChatGPT 桌面端 (Codex) 红线</h4>
+            <p>锁定 <code>.codex\sessions</code>、<code>archived_sessions</code>、<code>plans</code>、<code>attachments</code>、<code>visualizations</code>、<code>sqlite</code>、<code>auth.json</code>、<code>config.toml</code>、<code>skills</code>、<code>.sandbox-bin</code>、<code>Documents\Codex\*\*\outputs</code> 及网页登录存储。</p>
+          </div>
+          <div class="card redline-card accent-violet">
+            <h4>反重力桌面端 (Antigravity) 红线</h4>
+            <p>锁定 <code>conversations</code>、<code>conversations_archive</code>、<code>annotations</code>、<code>conversation_summaries.db</code>、<code>brain\&lt;id&gt;\*.md</code>、<code>.system_generated\logs\*.jsonl</code>、活跃会话目录、<code>.gemini\config</code> 及安装程序。</p>
+          </div>
+          <div class="card redline-card accent-cyan">
+            <h4>DeepSeek Harness (DSH) 红线</h4>
+            <p>锁定 <code>.dsh\sessions</code>、<code>attachments</code>、<code>dsh-session-archive</code>、<code>.credentials.yaml</code>、<code>skills</code>、<code>dsh-runtimes</code>、<code>storages</code>、活跃 <code>D:\DeepSeek Harness</code> 及 <code>Documents\deepseek-harness</code>。</p>
+          </div>
+        </div>
+
+        <div class="card subtle-card">
+          <strong>系统级防线与开源致谢：</strong>
+          引擎同时硬拦截盘符根目录、系统目录、符号链接与 NTFS 联接点，以及包含受保护后代的父目录。设计借鉴自 <code>IamRamgarhia/AICacheCleaner</code>、<code>BISTU-guheihei/DSH-SessionManager</code> 与 <code>openai/codex</code> 社区经验。
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 三态一体化清理弹窗：校验进度 → 二次确认 → 实时执行进度 → 完成摘要 -->
+  <div class="modal-backdrop hidden" id="cleanModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <div class="modal-title-wrap">
+          <h3 id="cleanModalTitle">清理前安全校验</h3>
+          <span class="badge neutral" id="cleanModalStepBadge">步骤 1 / 2</span>
+        </div>
+        <button class="btn-icon" id="btnCloseCleanModal" aria-label="关闭">×</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- 弹窗内进度区（校验与执行共用） -->
+        <div class="modal-progress hidden" id="cleanModalProgress">
+          <div class="mp-top">
+            <span id="mpPhase">正在处理…</span>
+            <strong id="mpPct">0%</strong>
+          </div>
+          <div class="progress-track lg">
+            <div class="progress-fill striped" id="mpFill" style="width:0%"></div>
+          </div>
+          <div class="mp-metrics">
+            <div class="mp-stat"><span>进度</span><strong id="mpDoneTotal">0 / 0</strong></div>
+            <div class="mp-stat green"><span>成功</span><strong id="mpOk">0</strong></div>
+            <div class="mp-stat amber"><span>拦截</span><strong id="mpSkip">0</strong></div>
+            <div class="mp-stat red"><span>失败</span><strong id="mpFail">0</strong></div>
+            <div class="mp-stat"><span>累计空间</span><strong id="mpBytes">0 B</strong></div>
+          </div>
+          <div class="mp-current" id="mpCurrent"></div>
+        </div>
+
+        <div id="cleanPreviewBanner" class="confirm-banner hidden"></div>
+        <div class="confirm-mode-row hidden" id="cleanModeRow">
+          <span>清理方式：</span>
+          <strong id="cleanPreviewModeLabel">Windows 回收站</strong>
+        </div>
+        <div class="confirm-list" id="cleanPreviewList"></div>
+        <label class="confirm-check hidden" id="cleanConfirmCheckRow">
+          <input type="checkbox" id="chkFinalConfirm" />
+          <span>我已核对清单，确认其中不含需要保留的对话或最终交付文件。</span>
+        </label>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn btn-outline hidden" id="btnStopCleanJob">安全停止</button>
+        <button class="btn btn-outline hidden" id="btnGoQuarantineAfter">查看隔离区与日志</button>
+        <button class="btn btn-outline" id="btnCancelClean">取消</button>
+        <button class="btn btn-primary" id="btnConfirmClean" disabled>确认执行安全清理</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 安全文本只读预览弹窗 -->
+  <div class="modal-backdrop hidden" id="previewModal">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3 id="previewTitle">文件只读预览</h3>
+        <button class="btn-icon" id="btnClosePreviewModal" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="preview-path" id="previewPath"></div>
+        <pre class="preview-code" id="previewContent"></pre>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-outline" id="btnPreviewReveal">在资源管理器定位</button>
+        <button class="btn btn-primary" id="btnPreviewDone">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
