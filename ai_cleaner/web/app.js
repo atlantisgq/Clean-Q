@@ -533,7 +533,21 @@
     document.getElementById("selCount").textContent = String(cnt);
     document.getElementById("selSize").textContent = fmtSize(total);
     document.getElementById("selReviewWarn").classList.toggle("hidden", !hasReview);
-    document.getElementById("btnOpenCleanConfirm").disabled = cnt === 0;
+    const openBtn = document.getElementById("btnOpenCleanConfirm");
+    openBtn.disabled = cnt === 0;
+    syncQuickModeButtonStyle();
+  }
+
+  function syncQuickModeButtonStyle() {
+    const mode = document.getElementById("quickDeleteMode").value;
+    const openBtn = document.getElementById("btnOpenCleanConfirm");
+    if (mode === "permanent") {
+      openBtn.className = "btn btn-danger-solid";
+      openBtn.textContent = "永久删除（需二次确认）…";
+    } else {
+      openBtn.className = "btn btn-primary";
+      openBtn.textContent = "校验并清理…";
+    }
   }
 
   // 目录浏览器 + 面包屑
@@ -780,17 +794,22 @@
       if (!logs.length) {
         lEl.innerHTML = '<div class="field-hint">暂无清理记录。</div>';
       } else {
-        lEl.innerHTML = logs.map((lg) => `
-          <div class="batch-card">
-            <div class="batch-head">
-              <div>
-                <div class="batch-title">${esc(lg.timestamp)} · ${lg.mode === "quarantine" ? "安全隔离区" : "Windows 回收站"}${lg.cancelled ? "（中途已安全停止）" : ""}</div>
-                <div class="batch-meta">请求 ${lg.total_requested} · 成功 ${lg.succeeded} · 拦截 ${lg.skipped} · 失败 ${lg.failed} · 释放 ${fmtSize(lg.reclaimed_bytes)}</div>
+        lEl.innerHTML = logs.map((lg) => {
+          const modeLabel = lg.mode === "permanent"
+            ? '<span class="badge protected">直接永久删除</span>'
+            : (lg.mode === "quarantine" ? '<span class="badge neutral">安全隔离区</span>' : '<span class="badge safe">Windows 回收站</span>');
+          return `
+            <div class="batch-card">
+              <div class="batch-head">
+                <div>
+                  <div class="batch-title">${esc(lg.timestamp)} ${modeLabel}${lg.cancelled ? "（中途已安全停止）" : ""}</div>
+                  <div class="batch-meta">请求 ${lg.total_requested} · 成功 ${lg.succeeded} · 拦截 ${lg.skipped} · 失败 ${lg.failed} · 释放 ${fmtSize(lg.reclaimed_bytes)}</div>
+                </div>
+                ${lg.log_file ? `<button class="btn btn-outline btn-xs" data-reveal="${esc(lg.log_file)}">定位日志</button>` : ""}
               </div>
-              ${lg.log_file ? `<button class="btn btn-outline btn-xs" data-reveal="${esc(lg.log_file)}">定位日志</button>` : ""}
             </div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       }
     } catch (e) {
       toast(`加载隔离区失败：${e.message}`, "err");
@@ -868,15 +887,26 @@
           const rep = info.result;
           document.getElementById("cleanModalTitle").textContent = "清理前最终确认";
           document.getElementById("cleanModalStepBadge").textContent = "步骤 2 / 2 · 待确认";
+          const isPerm = mode === "permanent";
           const banner = document.getElementById("cleanPreviewBanner");
-          banner.className = "confirm-banner";
+          banner.className = isPerm ? "confirm-banner danger" : "confirm-banner";
           banner.classList.remove("hidden");
-          banner.innerHTML = `校验通过 <strong>${rep.succeeded}</strong> 项，预计释放 <strong>${fmtSize(rep.reclaimed_bytes)}</strong>` +
+          banner.innerHTML = (isPerm ? "<strong>注意：直接永久删除不可恢复（跳过回收站与隔离区）！</strong> " : "") +
+            `校验通过 <strong>${rep.succeeded}</strong> 项，预计释放 <strong>${fmtSize(rep.reclaimed_bytes)}</strong>` +
             (rep.skipped ? `（保护锁已拦截 <strong>${rep.skipped}</strong> 项，绝不会执行）` : "") + "。";
-          document.getElementById("cleanPreviewModeLabel").textContent =
-            mode === "quarantine" ? "移至同盘安全隔离区（可一键还原）" : "移至 Windows 回收站（失败时自动转隔离区）";
+          document.getElementById("cleanPreviewModeLabel").textContent = isPerm
+            ? "直接永久删除（跳过回收站与隔离区，不可恢复）"
+            : (mode === "quarantine" ? "移至同盘安全隔离区（可一键还原）" : "移至 Windows 回收站（失败时自动转隔离区）");
+          const checkRow = document.getElementById("cleanConfirmCheckRow");
+          checkRow.className = isPerm ? "confirm-check danger" : "confirm-check";
+          document.getElementById("cleanConfirmCheckLabel").textContent = isPerm
+            ? "我已核对清单不含需要保留的对话或最终交付文件，并明确理解【直接永久删除不可恢复】。"
+            : "我已核对清单，确认其中不含需要保留的对话或最终交付文件。";
+          const confirmBtn = document.getElementById("btnConfirmClean");
+          confirmBtn.className = isPerm ? "btn btn-danger-solid" : "btn btn-primary";
+          confirmBtn.textContent = isPerm ? "确认永久删除（不可恢复）" : "确认执行安全清理";
           document.getElementById("cleanModeRow").classList.remove("hidden");
-          document.getElementById("cleanConfirmCheckRow").classList.remove("hidden");
+          checkRow.classList.remove("hidden");
           document.getElementById("chkFinalConfirm").checked = false;
           document.getElementById("cleanPreviewList").innerHTML = (rep.results || []).map((r) => `
             <div class="confirm-item">
@@ -913,6 +943,7 @@
         paths: state.pendingCleanPaths,
         mode: state.pendingCleanMode,
         confirmed: true,
+        permanent_confirmed: state.pendingCleanMode === "permanent",
       });
       state.activeModalJobId = job_id;
       while (true) {
@@ -1122,6 +1153,7 @@
       syncSelectAllCheckbox();
       updateSelectionBar();
     });
+    document.getElementById("quickDeleteMode").addEventListener("change", syncQuickModeButtonStyle);
     document.getElementById("btnOpenCleanConfirm").addEventListener("click", () => {
       openCleanConfirm([...state.selectedPaths], document.getElementById("quickDeleteMode").value);
     });
@@ -1347,6 +1379,7 @@
         });
         state.config = res.config;
         applyConfigToUI();
+        syncQuickModeButtonStyle();
         toast("设置已保存，正在重新扫描…", "ok");
         await startScanJob(true);
       } catch (e) {

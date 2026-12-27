@@ -91,7 +91,7 @@ class CleanerAppState:
                 return CleanerConfig(
                     retention_days=max(0, min(365, int(raw.get("retention_days", 7)))),
                     include_optional_related=bool(raw.get("include_optional_related", True)),
-                    delete_mode="quarantine" if raw.get("delete_mode") == "quarantine" else "recycle",
+                    delete_mode=raw.get("delete_mode") if raw.get("delete_mode") in ("recycle", "quarantine", "permanent") else "recycle",
                     quarantine_fallback=bool(raw.get("quarantine_fallback", True)),
                     extra_roots=[str(x) for x in raw.get("extra_roots", []) if isinstance(x, str)],
                 )
@@ -105,7 +105,7 @@ class CleanerAppState:
                 self.config.retention_days = max(0, min(365, int(updates["retention_days"])))
             if "include_optional_related" in updates:
                 self.config.include_optional_related = bool(updates["include_optional_related"])
-            if "delete_mode" in updates and updates["delete_mode"] in ("recycle", "quarantine"):
+            if "delete_mode" in updates and updates["delete_mode"] in ("recycle", "quarantine", "permanent"):
                 self.config.delete_mode = updates["delete_mode"]
             if "quarantine_fallback" in updates:
                 self.config.quarantine_fallback = bool(updates["quarantine_fallback"])
@@ -377,14 +377,17 @@ def _make_handler(state: CleanerAppState):
                         return
                     paths = [str(p) for p in body.get("paths", []) if isinstance(p, str)]
                     mode = str(body.get("mode") or state.config.delete_mode)
+                    if mode == "permanent" and body.get("permanent_confirmed") is not True:
+                        self._send_json({"error": "直接永久删除不可恢复，必须显式二次确认 (permanent_confirmed=true)"}, 400)
+                        return
                     with state.lock:
                         cleaner = CleanEngine(state.env, state.scanner.policy, base_data_dir=state.workspace_dir)
                         meta_map = dict(state.last_scan_item_meta)
                         fallback = state.config.quarantine_fallback
                     job = state.jobs.start(
                         kind="clean",
-                        title="执行可恢复安全清理",
-                        steps=["逐项保护校验", "移入回收站 / 隔离区", "清理后复查与日志"],
+                        title="执行直接永久删除（不可恢复）" if mode == "permanent" else "执行可恢复安全清理",
+                        steps=["逐项保护校验", "直接永久删除" if mode == "permanent" else "移入回收站 / 隔离区", "清理后复查与日志"],
                         worker=lambda rep: cleaner.execute(
                             paths, mode=mode, dry_run=False, allow_review=True,
                             fallback_to_quarantine=fallback, item_meta_map=meta_map, reporter=rep,
@@ -442,6 +445,9 @@ def _make_handler(state: CleanerAppState):
                         return
                     paths = [str(p) for p in body.get("paths", []) if isinstance(p, str)]
                     mode = str(body.get("mode") or state.config.delete_mode)
+                    if mode == "permanent" and body.get("permanent_confirmed") is not True:
+                        self._send_json({"error": "直接永久删除不可恢复，必须显式二次确认 (permanent_confirmed=true)"}, 400)
+                        return
                     with state.lock:
                         rep = state.cleaner.execute(
                             paths, mode=mode, dry_run=False, allow_review=True,

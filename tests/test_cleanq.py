@@ -281,6 +281,45 @@ class TestCleanQ(unittest.TestCase):
         batches_after = eng.list_quarantine_batches()
         self.assertFalse(any(b["batch_id"] == bid for b in batches_after))
 
+    def test_permanent_delete_respects_protection_and_requires_double_confirm(self) -> None:
+        import stat
+        policy = SafetyPolicy(self.env)
+        eng = CleanEngine(self.env, policy, base_data_dir=str(self.workspace))
+        ro_target = _touch(self.home / ".codex" / ".sandbox" / "sandbox.2026-07-01.log", "ro-old", age_days=40)
+        os.chmod(ro_target, stat.S_IREAD)
+        protected_out = str(self.documents / "Codex" / "2026-10-01" / "task" / "outputs" / "final.docx")
+
+        rep = eng.execute([str(ro_target), protected_out], mode="permanent", dry_run=False)
+        self.assertEqual(rep["succeeded"], 1)
+        self.assertEqual(rep["skipped"], 1)
+        self.assertFalse(ro_target.exists())
+        self.assertTrue(os.path.exists(protected_out), "PROTECTED OUTPUT MUST SURVIVE PERMANENT DELETE")
+
+        # HTTP 接口：permanent 缺少 permanent_confirmed=true 必须返回 400
+        state = CleanerAppState(workspace_dir=str(self.workspace))
+        state.env = self.env
+        state.scanner = Scanner(self.env, state.config)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(state))
+        state.server = srv
+        state.port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            hdr = {"X-Cleaner-Token": state.token, "Content-Type": "application/json"}
+            req_bad = urllib.request.Request(
+                f"http://127.0.0.1:{state.port}/api/jobs/clean",
+                data=json.dumps({"paths": [], "mode": "permanent", "confirmed": True, "permanent_confirmed": False}).encode("utf-8"),
+                headers=hdr,
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_bad)
+            self.assertEqual(ctx.exception.code, 400)
+            ctx.exception.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

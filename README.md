@@ -31,8 +31,8 @@
   - 可点击面包屑导航，统一浏览三款软件及 C 盘 / D 盘相关文件夹与隐藏项
   - 集中索引所有以日期命名的文件夹、日志与任务目录，自动关联只读会话标题（兼容 Antigravity `conversation_summaries.db`、Codex `state_5.sqlite` 及 DSH 目录名 `~XXXX` 解码）
   - 文本 / 脚本安全预览自动拦截敏感凭据（如 `auth.json`、`.credentials.yaml`）与二进制文件
-- **默认可恢复机制**
-  - 支持 **Windows 回收站**（`SHFileOperationW`，超限或失败时自动转入同盘安全隔离区）或 **同盘安全隔离区**（C 盘位于 `_quarantine\`，D 盘位于 `D:\_CleanQ_Quarantine\`）
+- **三种清理模式（仍受硬保护锁保护）**
+  - 支持 **Windows 回收站**（`SHFileOperationW`，超限或失败时自动转入同盘安全隔离区）、**同盘安全隔离区**（C 盘位于 `_quarantine\`，D 盘位于 `D:\_CleanQ_Quarantine\`）以及 **直接永久删除（不可恢复）**（需显式二次确认；命令行需额外加 `--yes-permanent`）。
   - 每个隔离批次生成 `manifest.json`，支持单项/整批一键还原；每次清理自动执行存在性复查并写入 `logs\cleanup_*.json` 审计日志
 - **安全本地架构**
   - 100% 离线、零外部 CDN、零内联脚本（严格 CSP）
@@ -99,7 +99,7 @@ pip install -r requirements.txt
    - 再看 **`谨慎审查`** 标签页（黄色）：过程性文件、临时脚本、旧版本残留（如 `.new-*`）**默认绝不勾选**。先点每行右侧的 **`浏览`**、**`预览`** 或 **`定位`** 确认确实不要，再手动勾选（如需全选，点击「全选当前列表」时会二次确认）。
    - **`保护提示`** 标签页（红色）：仅作提醒，引擎层硬禁止删除。
 4. **选择清理方式并执行**：
-   - 在底部操作栏下拉框选择 **`移至 Windows 回收站`**（推荐）或 **`移至同盘安全隔离区`**（可在本软件内一键还原）。
+   - 在底部操作栏下拉框选择 **`移至 Windows 回收站`**（推荐）、**`移至同盘安全隔离区`**（可在本软件内一键还原）或 **`直接永久删除（不可恢复）`**（跳过回收站与隔离区，会触发红色警示确认）。
    - 点击 **`校验并清理…`** → 弹出校验窗口查看清单与拦截情况 → 勾选「我已核对清单…」→ 点击 **`确认执行安全清理`**。
    - 执行过程中可以看到实时进度条、已释放空间以及每一项的状态；如需中途停止，点 **`安全停止`** 即可。
 5. **查看日期文件与浏览 C / D 盘**：
@@ -129,7 +129,8 @@ python app.py scan --export md --out report.md      # 导出 Markdown 报告（�
 python app.py date-files                            # 聚合查看日期命名文件与目录
 python app.py clean                                 # 预览安全级推荐项（默认不执行删除）
 python app.py clean --apply                         # 将安全级推荐项移入 Windows 回收站
-python app.py clean --mode quarantine --apply       # 移入同盘安全隔离区
+python app.py clean --mode quarantine --apply                 # 移入同盘安全隔离区
+python app.py clean --mode permanent --apply --yes-permanent  # 直接永久删除（不可恢复，需显式确认）
 python app.py quarantine                            # 查看安全隔离区批次
 python app.py restore <batch_id>                    # 还原指定隔离区批次
 ```

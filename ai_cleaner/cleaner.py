@@ -80,6 +80,86 @@ class _SHFILEOPSTRUCTW(ctypes.Structure):
     ]
 
 
+def _force_delete_path(target_path: str) -> tuple[bool, int, int, list[dict[str, str]], str]:
+    """彻底删除单个文件或目录（强制 \\\\?\\ 长路径、解除只读属性、自底向上删除且不跟随符号链接）。
+
+    返回 (verified_gone, deleted_files, total_files, failed_details, summary_message)。
+    """
+    npath = norm_path(target_path)
+    t_ext = _win_extended_path(npath)
+    if not os.path.exists(t_ext) and not os.path.islink(t_ext):
+        return True, 0, 0, [], "目标已不存在"
+
+    # 单个文件或链接
+    if os.path.isfile(t_ext) or os.path.islink(t_ext):
+        try:
+            os.unlink(t_ext)
+            return True, 1, 1, [], "已直接永久删除"
+        except PermissionError:
+            _clear_readonly_attrs(t_ext)
+            try:
+                os.unlink(t_ext)
+                return True, 1, 1, [], "已直接永久删除"
+            except Exception as exc:
+                reason = _explain_delete_error(exc)
+                return False, 0, 1, [{"path": npath, "reason": reason}], f"永久删除失败：{reason}"
+        except Exception as exc:
+            reason = _explain_delete_error(exc)
+            return False, 0, 1, [{"path": npath, "reason": reason}], f"永久删除失败：{reason}"
+
+    # 目录：自底向上删除
+    all_files: list[str] = []
+    all_dirs: list[str] = []
+    for cur, dirs, files in os.walk(t_ext, topdown=False, followlinks=False):
+        for fn in files:
+            all_files.append(os.path.join(cur, fn))
+        all_dirs.append(cur)
+
+    deleted_files = 0
+    failed_details: list[dict[str, str]] = []
+    for fp in all_files:
+        display_p = fp[4:] if fp.startswith("\\\\?\\") else fp
+        try:
+            os.unlink(fp)
+            deleted_files += 1
+        except PermissionError:
+            _clear_readonly_attrs(fp)
+            try:
+                os.unlink(fp)
+                deleted_files += 1
+            except Exception as exc:
+                if len(failed_details) < 30:
+                    failed_details.append({"path": display_p, "reason": _explain_delete_error(exc)})
+        except FileNotFoundError:
+            deleted_files += 1
+        except Exception as exc:
+            if len(failed_details) < 30:
+                failed_details.append({"path": display_p, "reason": _explain_delete_error(exc)})
+
+    for dp in all_dirs:
+        display_d = dp[4:] if dp.startswith("\\\\?\\") else dp
+        try:
+            os.rmdir(dp)
+        except PermissionError:
+            _clear_readonly_attrs(dp)
+            try:
+                os.rmdir(dp)
+            except Exception as exc:
+                if len(failed_details) < 30:
+                    failed_details.append({"path": display_d, "reason": _explain_delete_error(exc)})
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            if os.path.exists(dp) and len(failed_details) < 30:
+                failed_details.append({"path": display_d, "reason": _explain_delete_error(exc)})
+
+    gone = not os.path.exists(t_ext)
+    if gone:
+        return True, deleted_files, len(all_files), failed_details, f"已直接永久删除（{deleted_files} 个文件）"
+    first_reason = failed_details[0]["reason"] if failed_details else "部分文件未能删除"
+    return False, deleted_files, len(all_files), failed_details, f"永久删除未完全成功（失败 {len(failed_details)} 处：{first_reason}）"
+
+
 def send_to_recycle_bin(path: str) -> tuple[bool, str]:
     if os.name != "nt":
         return False, "非 Windows 环境不支持系统回收站"
@@ -186,7 +266,7 @@ class CleanEngine:
         item_meta_map: dict[str, dict[str, Any]] | None = None,
         reporter: ProgressReporter | None = None,
     ) -> dict[str, Any]:
-        if mode not in ("recycle", "quarantine"):
+        if mode not in ("recycle", "quarantine", "permanent"):
             mode = "recycle"
         item_meta_map = item_meta_map or {}
         batch_id = datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:6]
@@ -276,13 +356,18 @@ class CleanEngine:
             if dry_run:
                 succeeded += 1
                 reclaimed_bytes += sz
+                mode_desc = (
+                    "直接永久删除（不可恢复！）"
+                    if mode == "permanent"
+                    else ("Windows 回收站" if mode == "recycle" else "同盘安全隔离区")
+                )
                 row = {
                     "path": npath,
                     "status": "preview",
                     "method": mode,
                     "size_bytes": sz,
                     "file_count": fc,
-                    "message": f"【预览】将移入{'Windows 回收站' if mode == 'recycle' else '同盘安全隔离区'}",
+                    "message": f"【预览】将{mode_desc}",
                     "verified_gone": False,
                 }
                 results.append(row)
@@ -301,7 +386,9 @@ class CleanEngine:
             q_dest = ""
             msg = ""
 
-            if mode == "recycle":
+            if mode == "permanent":
+                done, _df, _tf, _fd, msg = _force_delete_path(npath)
+            elif mode == "recycle":
                 done, msg = send_to_recycle_bin(npath)
                 if not done and fallback_to_quarantine:
                     q_ok, q_dest, q_msg = self._safe_move_to_quarantine(npath, batch_id, idx)
@@ -314,10 +401,10 @@ class CleanEngine:
             else:
                 done, q_dest, msg = self._safe_move_to_quarantine(npath, batch_id, idx)
 
-            verified_gone = not os.path.exists(long_path(npath))
+            verified_gone = not os.path.exists(_win_extended_path(npath))
             if done and not verified_gone:
                 time.sleep(0.15)
-                verified_gone = not os.path.exists(long_path(npath))
+                verified_gone = not os.path.exists(_win_extended_path(npath))
 
             if done and verified_gone:
                 succeeded += 1

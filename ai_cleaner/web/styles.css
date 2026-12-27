@@ -665,6 +665,10 @@ body.dark .hero-card {
   background: var(--amber-soft); color: var(--amber); font-size: 12.5px; line-height: 1.5;
 }
 .confirm-banner.done { background: var(--green-soft); color: var(--green); }
+.confirm-banner.danger { background: var(--red-soft); color: var(--red); border: 1px solid rgba(220, 38, 38, 0.25); }
+.confirm-check.danger { color: var(--red); font-weight: 600; }
+.btn-danger-solid { background: var(--red); color: #fff; box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25); }
+.btn-danger-solid:hover:not(:disabled) { background: #b91c1c; }
 .confirm-mode-row { font-size: 12.5px; }
 .confirm-list {
   max-height: 290px; overflow-y: auto;

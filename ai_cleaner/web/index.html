@@ -319,6 +319,7 @@
             <select id="quickDeleteMode" class="select select-sm">
               <option value="recycle">移至 Windows 回收站</option>
               <option value="quarantine">移至同盘安全隔离区</option>
+              <option value="permanent">直接永久删除（不可恢复）</option>
             </select>
             <button class="btn btn-primary" id="btnOpenCleanConfirm" disabled>校验并清理…</button>
           </div>
@@ -487,8 +488,9 @@
               <select id="cfgDeleteMode" class="select">
                 <option value="recycle">移至 Windows 回收站（推荐）</option>
                 <option value="quarantine">移至同盘安全隔离区（可一键还原）</option>
+                <option value="permanent">直接永久删除（不可恢复，谨慎选择）</option>
               </select>
-              <span class="field-hint">无论选哪一种，均不执行静默永久删除。</span>
+              <span class="field-hint">选择「直接永久删除」将跳过回收站与隔离区；仍受硬保护锁保护，且执行前需双重确认。</span>
             </div>
           </div>
           <div class="settings-checks">
@@ -570,7 +572,7 @@
         <div class="confirm-list" id="cleanPreviewList"></div>
         <label class="confirm-check hidden" id="cleanConfirmCheckRow">
           <input type="checkbox" id="chkFinalConfirm" />
-          <span>我已核对清单，确认其中不含需要保留的对话或最终交付文件。</span>
+          <span id="cleanConfirmCheckLabel">我已核对清单，确认其中不含需要保留的对话或最终交付文件。</span>
         </label>
       </div>
 

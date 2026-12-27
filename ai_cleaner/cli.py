@@ -47,8 +47,9 @@ def main(argv: list[str] | None = None, workspace_dir: str = "") -> int:
 
     p_clean = sub.add_parser("clean", help="清理推荐【安全级】项目（默认 dry-run 预览）")
     p_clean.add_argument("--days", type=int, default=7)
-    p_clean.add_argument("--mode", choices=["recycle", "quarantine"], default="recycle")
+    p_clean.add_argument("--mode", choices=["recycle", "quarantine", "permanent"], default="recycle")
     p_clean.add_argument("--apply", action="store_true")
+    p_clean.add_argument("--yes-permanent", action="store_true", help="使用 permanent 模式时必须额外传入以确认不可恢复删除")
 
     sub.add_parser("quarantine", help="查看 Clean-Q 安全隔离区批次")
 
@@ -108,7 +109,11 @@ def main(argv: list[str] | None = None, workspace_dir: str = "") -> int:
         res = sc.scan()
         targets = [it["path"] for it in res["items"] if it["risk"] == RISK_SAFE and it["recommended"]]
         eng = CleanEngine(env, sc.policy, base_data_dir=workspace_dir)
-        rep = eng.execute(targets, mode=args.mode, dry_run=not args.apply, allow_review=False)
+        do_apply = args.apply
+        if args.mode == "permanent" and do_apply and not args.yes_permanent:
+            print("安全拦截：--mode permanent 属于不可恢复永久删除，需额外传入 --yes-permanent 才会执行；已回退为预览模式。")
+            do_apply = False
+        rep = eng.execute(targets, mode=args.mode, dry_run=not do_apply, allow_review=False)
         tag = "【预览模式】" if rep["dry_run"] else "【已执行】"
         print(f"{tag} 请求 {rep['total_requested']} 项 | 成功 {rep['succeeded']} | 拦截 {rep['skipped']} | 失败 {rep['failed']} | 空间 {format_size(rep['reclaimed_bytes'])}")
         return 0
