@@ -219,6 +219,68 @@ class TestCleanQ(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_purge_handles_readonly_and_long_paths_and_removes_from_list(self) -> None:
+        import stat
+        policy = SafetyPolicy(self.env)
+        eng = CleanEngine(self.env, policy, base_data_dir=str(self.workspace))
+        q_root = Path(eng._quarantine_root_for_drive(Path(self.workspace).drive))
+        bid = "20261227_000001_testro"
+        bdir = q_root / bid
+        # 1. 创建只读 .git 对象风格文件
+        ro_file = bdir / "001_repo" / ".git" / "objects" / "ab" / "cdef123456"
+        ro_file.parent.mkdir(parents=True, exist_ok=True)
+        ro_file.write_text("readonly-obj", encoding="utf-8")
+        os.chmod(ro_file, stat.S_IREAD)
+        # 2. 创建超过 260 字符的超长路径文件
+        deep_dir = bdir / "002_deep" / ("longfolder_" * 4) / ("nested_sub_" * 4) / ("extra_deep_" * 4) / ("tail_dir_" * 4)
+        deep_ext = "\\\\?\\" + str(deep_dir) if os.name == "nt" else str(deep_dir)
+        os.makedirs(deep_ext, exist_ok=True)
+        deep_file = os.path.join(deep_ext, "deep_payload.txt")
+        with open(deep_file, "w", encoding="utf-8") as f:
+            f.write("deep-content")
+        # 写入 manifest
+        mf = {
+            "batch_id": bid,
+            "created_at": "2026-12-27 00:00:01",
+            "drive": Path(self.workspace).drive.upper(),
+            "entries": [
+                {
+                    "index": 1,
+                    "original_path": str(self.home / "dummy"),
+                    "quarantine_path": str(bdir / "001_repo"),
+                    "size_bytes": 12,
+                    "file_count": 1,
+                    "app": "antigravity",
+                    "title": "repo",
+                    "risk": "review",
+                    "restored": False,
+                }
+            ],
+        }
+        (bdir / "manifest.json").write_text(json.dumps(mf), encoding="utf-8")
+
+        # 确认列表中可见
+        batches_before = eng.list_quarantine_batches()
+        self.assertTrue(any(b["batch_id"] == bid for b in batches_before))
+
+        # 异步彻底清空
+        jm = JobManager()
+        pjob = jm.start(
+            kind="purge",
+            title="purge",
+            steps=["统计", "删除", "复查"],
+            worker=lambda r: eng.purge_quarantine_batch(bid, batch_dir=str(bdir), reporter=r),
+        )
+        pinfo = self._wait_job(jm, pjob.job_id)
+        self.assertEqual(pinfo["status"], "done")
+        self.assertTrue(pinfo["result"]["verified_gone"], f"Purge failed: {pinfo['result']}")
+        self.assertEqual(pinfo["result"]["failed_count"], 0)
+        self.assertFalse(bdir.exists())
+
+        # 确认列表中已彻底移除不再显示
+        batches_after = eng.list_quarantine_batches()
+        self.assertFalse(any(b["batch_id"] == bid for b in batches_after))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

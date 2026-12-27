@@ -45,6 +45,9 @@
     activeModalJobId: null,
     previewPath: "",
     dismissTimer: null,
+    quarantineErrors: {},
+    focusedBatchDir: "",
+    busyBatchKeys: new Set(),
   };
 
   function esc(str) {
@@ -697,37 +700,80 @@
   async function loadQuarantineAndLogs() {
     const qEl = document.getElementById("quarantineList");
     const lEl = document.getElementById("logsList");
+    const rootsEl = document.getElementById("quarantineRootBtns");
     try {
       const [qData, lData] = await Promise.all([apiGet("/api/quarantine"), apiGet("/api/logs")]);
+      const roots = qData.roots || [];
+      rootsEl.innerHTML = roots.map((r) =>
+        `<button class="btn btn-outline btn-xs" data-reveal="${esc(r.path)}" title="${esc(r.path)}" ${r.exists ? "" : "disabled"}>打开 ${esc(r.drive)} 隔离区</button>`
+      ).join("");
+
       const batches = qData.batches || [];
       if (!batches.length) {
         qEl.innerHTML = '<div class="field-hint">Clean-Q 安全隔离区目前为空（若使用 Windows 回收站清理，可在桌面回收站恢复）。</div>';
+        state.focusedBatchDir = "";
       } else {
-        qEl.innerHTML = batches.map((b) => `
-          <div class="batch-card">
-            <div class="batch-head">
-              <div>
-                <div class="batch-title">批次 ${esc(b.batch_id)} · ${esc(b.drive)} 盘</div>
-                <div class="batch-meta">创建时间 ${esc(b.created_at)} · 待还原 ${b.active_count} 项（${fmtSize(b.total_bytes)}）</div>
-              </div>
-              <div class="row-ops">
-                <button class="btn btn-outline btn-sm" data-restore-batch="${esc(b.batch_id)}" ${b.active_count === 0 ? "disabled" : ""}>整批还原</button>
-                <button class="btn btn-danger btn-sm" data-purge-batch="${esc(b.batch_id)}">彻底清空</button>
-              </div>
-            </div>
-            <div class="batch-entries">
-              ${(b.entries || []).map((en) => `
-                <div class="batch-entry">
-                  <div style="min-width:0;flex:1;">
-                    <div><strong>${esc(en.title)}</strong> · ${fmtSize(en.size_bytes)} ${en.restored ? '<span class="badge safe">已还原</span>' : ""}</div>
-                    <div class="row-path">原位置：${esc(en.original_path)}</div>
-                  </div>
-                  ${en.restored ? "" : `<button class="btn btn-outline btn-xs" data-restore-item="${esc(b.batch_id)}" data-restore-idx="${en.index}">还原</button>`}
+        if (!state.focusedBatchDir || !batches.some((b) => b.batch_dir === state.focusedBatchDir)) {
+          state.focusedBatchDir = batches[0].batch_dir || "";
+        }
+        qEl.innerHTML = batches.map((b) => {
+          const bkey = `${b.drive}|${b.batch_id}`;
+          const isBusy = state.busyBatchKeys.has(bkey);
+          const isFocused = state.focusedBatchDir === b.batch_dir;
+          const errInfo = state.quarantineErrors[bkey];
+          const statusTag = b.all_restored
+            ? '<span class="badge safe">已全部还原</span>'
+            : (b.is_orphan_empty ? '<span class="badge neutral">无待还原文件（残留记录）</span>' : `<span class="badge neutral">${esc(b.drive)} 盘</span>`);
+          const purgeLabel = isBusy ? "清空中…" : (b.active_count === 0 ? "移除记录" : "彻底清空");
+          const errHtml = errInfo ? `
+            <div class="batch-error-box">
+              <div class="batch-error-head">
+                <span>彻底清空未能完成：已删除 ${errInfo.deleted_files || 0} 个文件，仍有 ${errInfo.failed_count || errInfo.errors.length} 处失败</span>
+                <div class="row-ops">
+                  <button class="btn btn-outline btn-xs" data-reveal="${esc(b.batch_dir)}">在资源管理器显示</button>
+                  <button class="btn btn-outline btn-xs" data-dismiss-qerr="${esc(bkey)}">收起</button>
                 </div>
-              `).join("")}
+              </div>
+              <ul class="batch-error-list">
+                ${(errInfo.errors || []).slice(0, 8).map((msg) => `<li>${esc(msg)}</li>`).join("")}
+              </ul>
             </div>
-          </div>
-        `).join("");
+          ` : "";
+
+          return `
+            <div class="batch-card ${isFocused ? "focused" : ""}" data-batch-dir-card="${esc(b.batch_dir)}">
+              <div class="batch-head">
+                <div style="min-width:0;flex:1;">
+                  <div class="batch-title">批次 ${esc(b.batch_id)} ${statusTag}</div>
+                  <div class="batch-meta">
+                    ${b.created_at ? `创建时间 ${esc(b.created_at)} · ` : ""}待还原 ${b.active_count} 项（${fmtSize(b.total_bytes)}）
+                  </div>
+                  <div class="row-path">${esc(b.batch_dir)}</div>
+                </div>
+                <div class="row-ops">
+                  <button class="btn btn-outline btn-sm" data-reveal="${esc(b.batch_dir)}" title="快捷键 Ctrl+E">在资源管理器显示</button>
+                  <button class="btn btn-outline btn-sm" data-restore-batch="${esc(b.batch_id)}" ${(b.active_count === 0 || isBusy) ? "disabled" : ""}>整批还原</button>
+                  <button class="btn btn-danger btn-sm" data-purge-batch="${esc(b.batch_id)}" data-purge-dir="${esc(b.batch_dir)}" data-purge-key="${esc(bkey)}" ${isBusy ? "disabled" : ""}>${purgeLabel}</button>
+                </div>
+              </div>
+              ${errHtml}
+              <div class="batch-entries">
+                ${(b.entries || []).slice(0, 120).map((en) => `
+                  <div class="batch-entry">
+                    <div style="min-width:0;flex:1;">
+                      <div><strong>${esc(en.title)}</strong> · ${fmtSize(en.size_bytes)} ${en.restored ? '<span class="badge safe">已还原</span>' : ""}</div>
+                      <div class="row-path">原位置：${esc(en.original_path)}</div>
+                    </div>
+                    <div class="row-ops">
+                      ${en.restored ? "" : `<button class="btn btn-outline btn-xs" data-reveal="${esc(en.quarantine_path)}" title="在隔离区中定位此项">定位</button>`}
+                      ${en.restored ? "" : `<button class="btn btn-outline btn-xs" data-restore-item="${esc(b.batch_id)}" data-restore-idx="${en.index}">还原</button>`}
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `;
+        }).join("");
       }
 
       const logs = lData.logs || [];
@@ -741,6 +787,7 @@
                 <div class="batch-title">${esc(lg.timestamp)} · ${lg.mode === "quarantine" ? "安全隔离区" : "Windows 回收站"}${lg.cancelled ? "（中途已安全停止）" : ""}</div>
                 <div class="batch-meta">请求 ${lg.total_requested} · 成功 ${lg.succeeded} · 拦截 ${lg.skipped} · 失败 ${lg.failed} · 释放 ${fmtSize(lg.reclaimed_bytes)}</div>
               </div>
+              ${lg.log_file ? `<button class="btn btn-outline btn-xs" data-reveal="${esc(lg.log_file)}">定位日志</button>` : ""}
             </div>
           </div>
         `).join("");
@@ -1105,13 +1152,18 @@
     document.getElementById("btnPreviewDone").addEventListener("click", () => document.getElementById("previewModal").classList.add("hidden"));
     document.getElementById("btnPreviewReveal").addEventListener("click", () => { if (state.previewPath) revealPath(state.previewPath); });
 
-    // ESC 关闭弹窗
+    // 全局快捷键：ESC 关闭弹窗，隔离区页面 Ctrl+E 在资源管理器打开选中批次
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
         if (!document.getElementById("previewModal").classList.contains("hidden")) {
           document.getElementById("previewModal").classList.add("hidden");
         } else if (!document.getElementById("cleanModal").classList.contains("hidden") && !state.activeModalJobId) {
           document.getElementById("cleanModal").classList.add("hidden");
+        }
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "e" && state.view === "quarantine") {
+        if (state.focusedBatchDir) {
+          ev.preventDefault();
+          revealPath(state.focusedBatchDir);
         }
       }
     });
@@ -1185,34 +1237,84 @@
       renderDateFiles();
     });
 
-    // 隔离区（还原走带进度条的任务！）
+    // 隔离区（还原和彻底清空均走带进度条的后台任务，失败持久展示原因！）
     document.getElementById("btnRefreshQuarantine").addEventListener("click", loadQuarantineAndLogs);
     document.getElementById("quarantineList").addEventListener("click", async (ev) => {
+      const card = ev.target.closest("[data-batch-dir-card]");
+      if (card) {
+        state.focusedBatchDir = card.dataset.batchDirCard;
+        document.querySelectorAll("#quarantineList .batch-card").forEach((c) => {
+          c.classList.toggle("focused", c === card);
+        });
+      }
+      const bDismissErr = ev.target.closest("[data-dismiss-qerr]");
+      if (bDismissErr) {
+        delete state.quarantineErrors[bDismissErr.dataset.dismissQerr];
+        loadQuarantineAndLogs();
+        return;
+      }
       const bItem = ev.target.closest("[data-restore-item]");
       if (bItem) {
-        await runDockJob("/api/jobs/restore", {
-          batch_id: bItem.dataset.restoreItem,
-          index: Number(bItem.dataset.restoreIdx),
-        }, async (res) => {
-          toast(`已还原 ${res.restored} 项${res.errors?.length ? "；错误：" + res.errors.join(" ") : ""}`, res.errors?.length ? "warn" : "ok");
-          loadQuarantineAndLogs();
-        });
+        try {
+          await runDockJob("/api/jobs/restore", {
+            batch_id: bItem.dataset.restoreItem,
+            index: Number(bItem.dataset.restoreIdx),
+          }, async (res) => {
+            toast(`已还原 ${res.restored} 项${res.errors?.length ? "；错误：" + res.errors.join(" ") : ""}`, res.errors?.length ? "warn" : "ok");
+            loadQuarantineAndLogs();
+          });
+        } catch (e) {
+          toast(`还原失败：${e.message}`, "err");
+        }
         return;
       }
       const bBatch = ev.target.closest("[data-restore-batch]");
       if (bBatch) {
-        await runDockJob("/api/jobs/restore", { batch_id: bBatch.dataset.restoreBatch }, async (res) => {
-          toast(`整批还原 ${res.restored} 项${res.errors?.length ? "；注意：" + res.errors.join(" ") : ""}`, res.errors?.length ? "warn" : "ok");
-          loadQuarantineAndLogs();
-        });
+        try {
+          await runDockJob("/api/jobs/restore", { batch_id: bBatch.dataset.restoreBatch }, async (res) => {
+            toast(`整批还原 ${res.restored} 项${res.errors?.length ? "；注意：" + res.errors.join(" ") : ""}`, res.errors?.length ? "warn" : "ok");
+            loadQuarantineAndLogs();
+          });
+        } catch (e) {
+          toast(`整批还原失败：${e.message}`, "err");
+        }
         return;
       }
       const bPurge = ev.target.closest("[data-purge-batch]");
       if (bPurge) {
-        if (!confirm(`确定要永久清空 Clean-Q 隔离区批次 ${bPurge.dataset.purgeBatch} 吗？`)) return;
-        const res = await apiPost("/api/quarantine/purge", { batch_id: bPurge.dataset.purgeBatch, confirmed: true });
-        toast(`已清空 ${res.removed} 个隔离批次`, res.errors?.length ? "warn" : "ok");
-        loadQuarantineAndLogs();
+        const bid = bPurge.dataset.purgeBatch;
+        const bdir = bPurge.dataset.purgeDir || "";
+        const bkey = bPurge.dataset.purgeKey || bid;
+        if (!confirm(`确定要彻底删除隔离区批次 ${bid} 吗？\n删除后将直接从列表移除且无法还原。`)) return;
+        state.busyBatchKeys.add(bkey);
+        delete state.quarantineErrors[bkey];
+        bPurge.disabled = true;
+        bPurge.textContent = "清空中…";
+        try {
+          await runDockJob("/api/jobs/purge", {
+            batch_id: bid,
+            batch_dir: bdir,
+            confirmed: true,
+          }, async (res) => {
+            if (res.verified_gone) {
+              delete state.quarantineErrors[bkey];
+              toast(`已彻底清空批次 ${bid}（删除 ${res.deleted_files || 0} 个文件）`, "ok");
+            } else {
+              state.quarantineErrors[bkey] = res;
+              toast(`批次 ${bid} 部分未能删除（失败 ${res.failed_count || 0} 处），请查看卡片内原因`, "err");
+            }
+          });
+        } catch (e) {
+          state.quarantineErrors[bkey] = {
+            deleted_files: 0,
+            failed_count: 1,
+            errors: [e.message],
+          };
+          toast(`清空失败：${e.message}`, "err");
+        } finally {
+          state.busyBatchKeys.delete(bkey);
+          loadQuarantineAndLogs();
+        }
       }
     });
 

@@ -6,6 +6,7 @@ import ctypes
 import json
 import os
 import shutil
+import stat
 import time
 import uuid
 from ctypes import wintypes
@@ -23,6 +24,47 @@ FOF_SILENT = 0x0004
 FOF_NOCONFIRMATION = 0x0010
 FOF_ALLOWUNDO = 0x0040
 FOF_NOERRORUI = 0x0400
+
+
+def _win_extended_path(p: str) -> str:
+    """在 Windows 下强制返回 \\\\?\\ 扩展长度路径，彻底避免深层文件超过 MAX_PATH(260) 失败。"""
+    n = norm_path(p)
+    if os.name != "nt":
+        return n
+    if n.startswith("\\\\?\\"):
+        return n
+    if n.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + n[2:]
+    return "\\\\?\\" + n
+
+
+def _clear_readonly_attrs(path_ext: str) -> None:
+    """解除 Windows 只读 / 隐藏 / 系统属性，解决 .git 对象等只读文件 WinError 5 无法删除的问题。"""
+    if os.name == "nt":
+        try:
+            FILE_ATTRIBUTE_NORMAL = 0x80
+            ctypes.windll.kernel32.SetFileAttributesW(path_ext, FILE_ATTRIBUTE_NORMAL)
+        except Exception:
+            pass
+    try:
+        os.chmod(path_ext, stat.S_IWRITE | stat.S_IREAD)
+    except OSError:
+        pass
+
+
+def _explain_delete_error(exc: BaseException) -> str:
+    winerr = getattr(exc, "winerror", None)
+    if winerr == 32:
+        return "文件正在被其他程序占用（WinError 32），请关闭占用程序后重试"
+    if winerr == 5:
+        return "拒绝访问 / 权限不足（WinError 5），可能被只读策略或程序锁定"
+    if winerr in (3, 206):
+        return "路径过长或父目录已不存在"
+    if winerr == 145:
+        return "目录非空（内部仍有未能删除的文件）"
+    if isinstance(exc, PermissionError):
+        return f"权限不足或文件被占用：{exc}"
+    return str(exc)
 
 
 class _SHFILEOPSTRUCTW(ctypes.Structure):
@@ -90,6 +132,17 @@ class CleanEngine:
                 if dr not in roots:
                     roots.append(dr)
         return roots
+
+    def get_quarantine_roots_info(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for r in self._all_quarantine_roots():
+            if os.path.isdir(r) or r == self._quarantine_root_for_drive(get_drive(self.base_data_dir)):
+                out.append({
+                    "drive": get_drive(r),
+                    "path": r,
+                    "exists": os.path.isdir(r),
+                })
+        return out
 
     def _safe_move_to_quarantine(self, src_path: str, batch_id: str, index: int) -> tuple[bool, str, str]:
         npath = norm_path(src_path)
@@ -351,28 +404,56 @@ class CleanEngine:
             try:
                 for bname in sorted(os.listdir(q_root), reverse=True):
                     bdir = os.path.join(q_root, bname)
+                    if not os.path.isdir(_win_extended_path(bdir)):
+                        continue
                     mf_path = os.path.join(bdir, "manifest.json")
-                    if not os.path.isfile(mf_path):
-                        continue
-                    try:
-                        data = json.loads(Path(mf_path).read_text(encoding="utf-8"))
-                        data["batch_dir"] = bdir
-                        data["total_bytes"] = sum(
-                            e.get("size_bytes", 0)
-                            for e in data.get("entries", [])
-                            if not e.get("restored") and os.path.exists(long_path(e.get("quarantine_path", "")))
-                        )
-                        data["active_count"] = sum(
-                            1
-                            for e in data.get("entries", [])
-                            if not e.get("restored") and os.path.exists(long_path(e.get("quarantine_path", "")))
-                        )
-                        batches.append(data)
-                    except Exception:
-                        continue
+                    if os.path.isfile(_win_extended_path(mf_path)):
+                        try:
+                            data = json.loads(Path(_win_extended_path(mf_path)).read_text(encoding="utf-8"))
+                            entries = data.get("entries", [])
+                            active_entries = [
+                                e for e in entries
+                                if not e.get("restored") and os.path.exists(_win_extended_path(e.get("quarantine_path", "")))
+                            ]
+                            data["batch_dir"] = bdir
+                            data["drive"] = data.get("drive") or get_drive(bdir)
+                            data["has_manifest"] = True
+                            data["total_bytes"] = sum(e.get("size_bytes", 0) for e in active_entries)
+                            data["active_count"] = len(active_entries)
+                            data["all_restored"] = len(entries) > 0 and all(e.get("restored") for e in entries)
+                            data["is_orphan_empty"] = (len(active_entries) == 0 and not data["all_restored"])
+                            batches.append(data)
+                        except Exception:
+                            batches.append({
+                                "batch_id": bname,
+                                "created_at": "",
+                                "drive": get_drive(bdir),
+                                "batch_dir": bdir,
+                                "has_manifest": True,
+                                "entries": [],
+                                "total_bytes": 0,
+                                "active_count": 0,
+                                "all_restored": False,
+                                "is_orphan_empty": True,
+                                "corrupt_manifest": True,
+                            })
+                    else:
+                        # 无 manifest.json 的残留目录也展示出来，方便用户定位或彻底清空
+                        batches.append({
+                            "batch_id": bname,
+                            "created_at": "",
+                            "drive": get_drive(bdir),
+                            "batch_dir": bdir,
+                            "has_manifest": False,
+                            "entries": [],
+                            "total_bytes": 0,
+                            "active_count": 0,
+                            "all_restored": False,
+                            "is_orphan_empty": True,
+                        })
             except OSError:
                 continue
-        batches.sort(key=lambda b: b.get("created_at", ""), reverse=True)
+        batches.sort(key=lambda b: b.get("created_at", "") or b.get("batch_id", ""), reverse=True)
         return batches
 
     def restore_quarantine_entry(
@@ -387,9 +468,9 @@ class CleanEngine:
         for q_root in self._all_quarantine_roots():
             bdir = os.path.join(q_root, os.path.basename(batch_id))
             mf_path = os.path.join(bdir, "manifest.json")
-            if not os.path.isfile(mf_path):
+            if not os.path.isfile(_win_extended_path(mf_path)):
                 continue
-            data = json.loads(Path(mf_path).read_text(encoding="utf-8"))
+            data = json.loads(Path(_win_extended_path(mf_path)).read_text(encoding="utf-8"))
             for entry in data.get("entries", []):
                 if index is not None and entry.get("index") != index:
                     continue
@@ -411,18 +492,20 @@ class CleanEngine:
                 )
             qp = entry.get("quarantine_path", "")
             op = entry.get("original_path", "")
-            if not os.path.exists(long_path(qp)):
+            qp_ext = _win_extended_path(qp)
+            op_ext = _win_extended_path(op)
+            if not os.path.exists(qp_ext):
                 errors.append(f"隔离文件已不存在：{qp}")
                 continue
-            if os.path.exists(long_path(op)):
+            if os.path.exists(op_ext):
                 errors.append(f"原位置已存在同名文件/目录，跳过覆盖：{op}")
                 continue
             try:
-                os.makedirs(os.path.dirname(op), exist_ok=True)
+                os.makedirs(_win_extended_path(os.path.dirname(op)), exist_ok=True)
                 try:
-                    os.replace(long_path(qp), long_path(op))
+                    os.replace(qp_ext, op_ext)
                 except OSError:
-                    shutil.move(long_path(qp), long_path(op))
+                    shutil.move(qp_ext, op_ext)
                 entry["restored"] = True
                 entry["restored_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 restored += 1
@@ -436,25 +519,175 @@ class CleanEngine:
             reporter.update(percent=100.0, phase="还原完成", done=total, total=total, counters={"restored": restored})
         return {"restored": restored, "errors": errors}
 
-    def purge_quarantine_batch(self, batch_id: str) -> dict[str, Any]:
-        removed = 0
-        errors: list[str] = []
+    def purge_quarantine_batch(
+        self,
+        batch_id: str,
+        batch_dir: str = "",
+        reporter: ProgressReporter | None = None,
+    ) -> dict[str, Any]:
+        """彻底清空指定的隔离区批次（兼容 Windows 超长路径 \\\\?\\ 与只读属性解除，自底向上删除并复查）。"""
         safe_bid = os.path.basename(batch_id)
         if not safe_bid or safe_bid in (".", ".."):
-            return {"removed": 0, "errors": ["无效的批次 ID"]}
-        for q_root in self._all_quarantine_roots():
-            bdir = norm_path(os.path.join(q_root, safe_bid))
-            if not os.path.isdir(bdir):
-                continue
-            if os.path.dirname(bdir).lower() != norm_path(q_root).lower():
-                errors.append("安全拦截：非法隔离区路径")
-                continue
+            return {
+                "batch_id": batch_id,
+                "removed": 0,
+                "deleted_files": 0,
+                "failed_count": 1,
+                "errors": ["无效的批次 ID"],
+                "error_details": [],
+                "batch_dir": batch_dir,
+                "verified_gone": False,
+            }
+
+        target_dirs: list[str] = []
+        allowed_roots = [norm_path(r) for r in self._all_quarantine_roots()]
+        if batch_dir:
+            cand = norm_path(batch_dir)
+            if any(os.path.dirname(cand).lower() == ar.lower() and os.path.basename(cand) == safe_bid for ar in allowed_roots):
+                if os.path.isdir(_win_extended_path(cand)):
+                    target_dirs.append(cand)
+        if not target_dirs:
+            for ar in allowed_roots:
+                cand = norm_path(os.path.join(ar, safe_bid))
+                if os.path.dirname(cand).lower() == ar.lower() and os.path.isdir(_win_extended_path(cand)):
+                    target_dirs.append(cand)
+
+        if not target_dirs:
+            return {
+                "batch_id": safe_bid,
+                "removed": 0,
+                "deleted_files": 0,
+                "failed_count": 0,
+                "errors": [],
+                "error_details": [],
+                "batch_dir": batch_dir,
+                "verified_gone": True,
+            }
+
+        if reporter is not None:
+            reporter.update(percent=3.0, phase="正在统计待清空文件…", current_item=target_dirs[0])
+
+        # 先收集所有文件与目录（自底向上），不跟随符号链接/Junction
+        all_files: list[str] = []
+        all_dirs: list[str] = []
+        for tdir in target_dirs:
+            t_ext = _win_extended_path(tdir)
+            for cur, dirs, files in os.walk(t_ext, topdown=False, followlinks=False):
+                for fn in files:
+                    all_files.append(os.path.join(cur, fn))
+                all_dirs.append(cur)
+
+        total_ops = max(1, len(all_files) + len(all_dirs))
+        done_ops = 0
+        deleted_files = 0
+        failed_details: list[dict[str, str]] = []
+        errors: list[str] = []
+        cancelled = False
+
+        # 第 1 步：删除所有文件（遇到只读属性自动解除后重试）
+        for fp in all_files:
+            if reporter is not None and reporter.cancelled:
+                cancelled = True
+                break
+            display_p = fp[4:] if fp.startswith("\\\\?\\") else fp
+            if reporter is not None and (done_ops % 25 == 0 or done_ops == 0):
+                reporter.update(
+                    percent=5.0 + (done_ops / total_ops) * 85.0,
+                    phase=f"正在彻底删除文件 ({deleted_files}/{len(all_files)})",
+                    current_item=display_p,
+                    done=done_ops,
+                    total=total_ops,
+                    counters={"deleted_files": deleted_files, "failed_count": len(failed_details)},
+                )
             try:
-                shutil.rmtree(long_path(bdir))
-                removed += 1
-            except Exception as e:
-                errors.append(f"清空失败 {bdir}: {e}")
-        return {"removed": removed, "errors": errors}
+                os.unlink(fp)
+                deleted_files += 1
+            except PermissionError:
+                _clear_readonly_attrs(fp)
+                try:
+                    os.unlink(fp)
+                    deleted_files += 1
+                except Exception as exc:
+                    reason = _explain_delete_error(exc)
+                    if len(failed_details) < 30:
+                        failed_details.append({"path": display_p, "reason": reason})
+                    if len(errors) < 10:
+                        errors.append(f"{os.path.basename(display_p)}：{reason}")
+            except FileNotFoundError:
+                deleted_files += 1
+            except Exception as exc:
+                reason = _explain_delete_error(exc)
+                if len(failed_details) < 30:
+                    failed_details.append({"path": display_p, "reason": reason})
+                if len(errors) < 10:
+                    errors.append(f"{os.path.basename(display_p)}：{reason}")
+            done_ops += 1
+
+        # 第 2 步：自底向上删除所有目录
+        if not cancelled:
+            for dp in all_dirs:
+                if reporter is not None and reporter.cancelled:
+                    cancelled = True
+                    break
+                display_d = dp[4:] if dp.startswith("\\\\?\\") else dp
+                try:
+                    os.rmdir(dp)
+                except PermissionError:
+                    _clear_readonly_attrs(dp)
+                    try:
+                        os.rmdir(dp)
+                    except Exception as exc:
+                        reason = _explain_delete_error(exc)
+                        if len(failed_details) < 30:
+                            failed_details.append({"path": display_d, "reason": reason})
+                        if len(errors) < 10:
+                            errors.append(f"{os.path.basename(display_d)}：{reason}")
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    # 仅对确实仍存在的非空/被占用目录记错
+                    if os.path.exists(dp):
+                        reason = _explain_delete_error(exc)
+                        if len(failed_details) < 30:
+                            failed_details.append({"path": display_d, "reason": reason})
+                        if len(errors) < 10:
+                            errors.append(f"{os.path.basename(display_d)}：{reason}")
+                done_ops += 1
+                if reporter is not None and done_ops % 40 == 0:
+                    reporter.update(
+                        percent=5.0 + (done_ops / total_ops) * 90.0,
+                        phase="正在移除空目录…",
+                        current_item=display_d,
+                        done=done_ops,
+                        total=total_ops,
+                        counters={"deleted_files": deleted_files, "failed_count": len(failed_details)},
+                    )
+
+        removed = sum(1 for tdir in target_dirs if not os.path.exists(_win_extended_path(tdir)))
+        verified_gone = all(not os.path.exists(_win_extended_path(tdir)) for tdir in target_dirs)
+
+        if reporter is not None:
+            reporter.update(
+                percent=100.0 if not cancelled else reporter._job.percent,
+                phase="已彻底清空" if verified_gone else ("已停止（仍有残留）" if cancelled else "部分文件未能删除"),
+                current_item=target_dirs[0] if not verified_gone else f"已删除 {deleted_files} 个文件",
+                done=total_ops if verified_gone else done_ops,
+                total=total_ops,
+                counters={"deleted_files": deleted_files, "failed_count": len(failed_details)},
+            )
+
+        return {
+            "batch_id": safe_bid,
+            "batch_dir": target_dirs[0],
+            "removed": removed,
+            "deleted_files": deleted_files,
+            "total_files": len(all_files),
+            "failed_count": len(failed_details),
+            "errors": errors,
+            "error_details": failed_details,
+            "verified_gone": verified_gone,
+            "cancelled": cancelled,
+        }
 
     def list_audit_logs(self, limit: int = 30) -> list[dict[str, Any]]:
         logs: list[dict[str, Any]] = []

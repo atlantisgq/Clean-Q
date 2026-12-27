@@ -443,9 +443,12 @@
           <div class="card-head">
             <div>
               <h3>Clean-Q 安全隔离区（支持一键还原）</h3>
-              <p class="card-sub">C 盘隔离区位于 <code>_quarantine</code>，D 盘位于 <code>D:\_CleanQ_Quarantine</code></p>
+              <p class="card-sub">已彻底清空的批次会直接移除不再显示；选中批次卡片后按 <code>Ctrl+E</code> 可直接在文件资源管理器中打开</p>
             </div>
-            <button class="btn btn-outline btn-sm" id="btnRefreshQuarantine">刷新记录</button>
+            <div class="q-head-actions">
+              <div id="quarantineRootBtns" class="row-ops"></div>
+              <button class="btn btn-outline btn-sm" id="btnRefreshQuarantine">刷新记录</button>
+            </div>
           </div>
           <div id="quarantineList" class="stack-list"></div>
         </div>

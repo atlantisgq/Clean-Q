@@ -306,7 +306,8 @@ def _make_handler(state: CleanerAppState):
                 elif path == "/api/quarantine":
                     with state.lock:
                         batches = state.cleaner.list_quarantine_batches()
-                    self._send_json({"batches": batches})
+                        roots = state.cleaner.get_quarantine_roots_info()
+                    self._send_json({"batches": batches, "roots": roots})
                 elif path == "/api/logs":
                     with state.lock:
                         logs = state.cleaner.list_audit_logs()
@@ -403,6 +404,21 @@ def _make_handler(state: CleanerAppState):
                         worker=lambda rep: cleaner.restore_quarantine_entry(batch_id, idx_int, reporter=rep),
                     )
                     self._send_json({"job_id": job.job_id, "job": job.to_dict(include_result=False)})
+                elif path == "/api/jobs/purge":
+                    if body.get("confirmed") is not True:
+                        self._send_json({"error": "彻底清空隔离区必须二次确认"}, 400)
+                        return
+                    batch_id = str(body.get("batch_id") or "")
+                    batch_dir = str(body.get("batch_dir") or "")
+                    with state.lock:
+                        cleaner = state.cleaner
+                    job = state.jobs.start(
+                        kind="purge",
+                        title=f"彻底清空隔离批次 {batch_id}",
+                        steps=["统计文件", "解除只读并逐个删除", "移除目录与复查"],
+                        worker=lambda rep: cleaner.purge_quarantine_batch(batch_id, batch_dir=batch_dir, reporter=rep),
+                    )
+                    self._send_json({"job_id": job.job_id, "job": job.to_dict(include_result=False)})
                 elif path.startswith("/api/jobs/") and path.endswith("/cancel"):
                     jid = path[len("/api/jobs/"):-len("/cancel")].strip("/")
                     ok = state.jobs.cancel(jid)
@@ -449,8 +465,9 @@ def _make_handler(state: CleanerAppState):
                         self._send_json({"error": "彻底清空隔离区必须二次确认"}, 400)
                         return
                     batch_id = str(body.get("batch_id") or "")
+                    batch_dir = str(body.get("batch_dir") or "")
                     with state.lock:
-                        res = state.cleaner.purge_quarantine_batch(batch_id)
+                        res = state.cleaner.purge_quarantine_batch(batch_id, batch_dir=batch_dir)
                     self._send_json(res)
                 elif path == "/api/config":
                     cfg = state.save_config(body)

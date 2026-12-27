@@ -568,11 +568,23 @@ body.dark .hero-card {
 .compact-kpis .kpi-value { font-size: 22px; }
 
 /* 隔离区与日志 */
+.q-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stack-list { display: flex; flex-direction: column; gap: 10px; }
-.batch-card { border: 1px solid var(--border); border-radius: 11px; padding: 13px 15px; background: var(--surface-2); }
-.batch-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.batch-title { font-weight: 700; font-size: 13px; }
-.batch-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.batch-card {
+  border: 1px solid var(--border); border-radius: 11px; padding: 13px 15px;
+  background: var(--surface-2); transition: border-color 0.14s, box-shadow 0.14s;
+}
+.batch-card.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.batch-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.batch-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.batch-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; }
+.batch-error-box {
+  margin-top: 10px; padding: 10px 12px; border-radius: 9px;
+  background: var(--red-soft); border: 1px solid rgba(220, 38, 38, 0.22);
+  color: var(--red); font-size: 12px; display: flex; flex-direction: column; gap: 6px;
+}
+.batch-error-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.batch-error-list { margin: 0; padding-left: 16px; font-family: var(--mono); font-size: 11px; line-height: 1.5; word-break: break-all; }
 .batch-entries { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .batch-entry {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
